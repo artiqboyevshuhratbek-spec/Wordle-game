@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wordle — Dark Edition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Custom Game Styles & Keyframe Animations */
+    :root {
+      --bg-primary: #121213;
+      --bg-secondary: #1a1a1b;
+      --border-empty: #3a3a3c;
+      --border-filled: #565758;
+      --key-bg: #818384;
+      --color-absent: #3a3a3c;
+      --color-present: #b59f3b;
+      --color-correct: #538d4e;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-primary);
+      color: #ffffff;
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Tile Animations */
+    .tile {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border: 2px solid var(--border-empty);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.5rem, 4.5vh, 2rem);
+      font-weight: 800;
+      text-transform: uppercase;
+      border-radius: 6px;
+      transition: border-color 0.12s ease, background-color 0.1s ease;
+      transform-style: preserve-3d;
+    }
+
+    .tile[data-state="tbd"] {
+      border-color: var(--border-filled);
+      animation: popIn 0.12s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .tile[data-state="correct"] {
+      background-color: var(--color-correct);
+      border-color: var(--color-correct);
+      color: #ffffff;
+    }
+
+    .tile[data-state="present"] {
+      background-color: var(--color-present);
+      border-color: var(--color-present);
+      color: #ffffff;
+    }
+
+    .tile[data-state="absent"] {
+      background-color: var(--color-absent);
+      border-color: var(--color-absent);
+      color: #ffffff;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.85); }
+      60% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes flipIn {
+      0% { transform: rotateX(0deg); }
+      100% { transform: rotateX(-90deg); }
+    }
+
+    @keyframes flipOut {
+      0% { transform: rotateX(-90deg); }
+      100% { transform: rotateX(0deg); }
+    }
+
+    @keyframes shakeRow {
+      0%, 100% { transform: translateX(0); }
+      15%, 55% { transform: translateX(-6px); }
+      35%, 75% { transform: translateX(6px); }
+      90% { transform: translateX(-3px); }
+    }
+
+    @keyframes bounceTile {
+      0%, 100% { transform: translateY(0); }
+      40% { transform: translateY(-18px); }
+      70% { transform: translateY(-6px); }
+    }
+
+    .animate-flip-in {
+      animation: flipIn 0.24s ease-in forwards;
+    }
+
+    .animate-flip-out {
+      animation: flipOut 0.24s ease-out forwards;
+    }
+
+    .animate-shake {
+      animation: shakeRow 0.45s ease-in-out;
+    }
+
+    .animate-bounce-win {
+      animation: bounceTile 0.55s ease;
+    }
+
+    /* Keyboard Key Styling */
+    .key-btn {
+      background-color: var(--key-bg);
+      color: #ffffff;
+      font-weight: 700;
+      border-radius: 6px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.08s ease, background-color 0.25s ease, opacity 0.15s ease;
+      font-size: 0.9rem;
+      touch-action: manipulation;
+    }
+
+    .key-btn:active {
+      transform: scale(0.94);
+      opacity: 0.85;
+    }
+
+    .key-btn[data-state="correct"] {
+      background-color: var(--color-correct);
+    }
+
+    .key-btn[data-state="present"] {
+      background-color: var(--color-present);
+    }
+
+    .key-btn[data-state="absent"] {
+      background-color: var(--color-absent);
+      color: #9ca3af;
+    }
+
+    /* Toast Notification Animation */
+    @keyframes toastFadeIn {
+      0% { opacity: 0; transform: translateY(-8px) scale(0.95); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .toast-item {
+      animation: toastFadeIn 0.18s ease-out forwards;
+    }
+
+    /* Modal Backdrop */
+    .modal-backdrop {
+      background-color: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+    }
+
+    /* Custom Scrollbar for Modals */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1a1a1b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3a3a3c;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Header Bar -->
+  <header class="w-full border-b border-zinc-800 px-3 sm:px-6 h-14 flex items-center justify-between shrink-0 bg-[#121213]">
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <!-- How to Play Button -->
+      <button id="btn-help" aria-label="How to Play" class="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800 transition" title="How to Play">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </button>
+      <!-- Stats Button -->
+      <button id="btn-stats" aria-label="Statistics" class="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-zinc-800 transition" title="Statistics">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Brand Title -->
+    <h1 class="text-xl sm:text-2xl font-extrabold tracking-widest uppercase text-white select-none">
+      WORDLE
+    </h1>
+
+    <!-- Action Controls: Give Up & New Game -->
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <button id="btn-give-up" class="px-2.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-zinc-800 hover:bg-rose-900/60 text-zinc-200 hover:text-rose-200 border border-zinc-700 transition" title="Give Up & Reveal Word">
+        Give Up
+      </button>
+      <button id="btn-new-game" class="px-2.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition" title="Start New Game">
+        New Game
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-xs px-4"></div>
+
+  <!-- Main Game Board Area -->
+  <main class="flex-1 flex flex-col items-center justify-between w-full max-w-lg mx-auto px-2 py-2 sm:py-4 overflow-hidden">
+    <!-- 6x5 Tile Grid Wrapper -->
+    <div class="flex-1 flex items-center justify-center w-full min-h-0">
+      <div id="board" class="grid grid-rows-6 gap-1.5 w-full max-w-[330px] sm:max-w-[350px] p-1">
+        <!-- Rows generated dynamically via JS -->
+      </div>
+    </div>
+
+    <!-- Interactive QWERTY Keyboard -->
+    <div id="keyboard" class="w-full max-w-[500px] flex flex-col gap-1.5 pb-1 sm:pb-2 shrink-0 select-none">
+      <!-- Keyboard rows generated dynamically via JS -->
+    </div>
+  </main>
+
+  <!-- How to Play Modal -->
+  <div id="modal-help" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-[#1a1a1b] border border-zinc-700 rounded-2xl max-w-md w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-extrabold tracking-wide uppercase">How To Play</h2>
+        <button data-close-modal="modal-help" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <p class="text-sm text-zinc-300 mb-3">Guess the <strong class="text-white">WORDLE</strong> in 6 tries.</p>
+      <ul class="text-sm text-zinc-300 space-y-1.5 list-disc pl-5 mb-5">
+        <li>Each guess must be a valid 5-letter English word.</li>
+        <li>The color of the tiles will change to show how close your guess was to the word.</li>
+      </ul>
+
+      <div class="border-t border-zinc-800 pt-4 space-y-4">
+        <p class="text-xs font-bold uppercase tracking-wider text-zinc-400">Examples</p>
+
+        <!-- Example 1 -->
+        <div>
+          <div class="grid grid-cols-5 gap-1.5 w-48 mb-1.5">
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base bg-[#538d4e] text-white">W</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">E</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">A</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">R</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">Y</div>
+          </div>
+          <p class="text-xs text-zinc-300"><strong class="text-white">W</strong> is in the word and in the correct spot.</p>
+        </div>
+
+        <!-- Example 2 -->
+        <div>
+          <div class="grid grid-cols-5 gap-1.5 w-48 mb-1.5">
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">P</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base bg-[#b59f3b] text-white">I</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">L</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">L</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">S</div>
+          </div>
+          <p class="text-xs text-zinc-300"><strong class="text-white">I</strong> is in the word but in the wrong spot.</p>
+        </div>
+
+        <!-- Example 3 -->
+        <div>
+          <div class="grid grid-cols-5 gap-1.5 w-48 mb-1.5">
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">V</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">A</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">G</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base bg-[#3a3a3c] text-white">U</div>
+            <div class="w-9 h-9 rounded flex items-center justify-center font-extrabold text-base border-2 border-zinc-600 text-white">E</div>
+          </div>
+          <p class="text-xs text-zinc-300"><strong class="text-white">U</strong> is not in the word in any spot.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Statistics & Streak Modal -->
+  <div id="modal-stats" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-[#1a1a1b] border border-zinc-700 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="text-lg font-extrabold tracking-wide uppercase">Statistics</h2>
+        <button data-close-modal="modal-stats" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Summary Counters -->
+      <div class="grid grid-cols-4 gap-2 text-center mb-6">
+        <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-2.5">
+          <div id="stat-played" class="text-2xl font-extrabold text-white">0</div>
+          <div class="text-[11px] text-zinc-400 leading-tight mt-0.5">Played</div>
+        </div>
+        <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-2.5">
+          <div id="stat-win-pct" class="text-2xl font-extrabold text-white">0</div>
+          <div class="text-[11px] text-zinc-400 leading-tight mt-0.5">Win %</div>
+        </div>
+        <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-2.5">
+          <div id="stat-streak" class="text-2xl font-extrabold text-emerald-400">0</div>
+          <div class="text-[11px] text-zinc-400 leading-tight mt-0.5">Current Streak</div>
+        </div>
+        <div class="bg-zinc-900/80 border border-zinc-800 rounded-xl p-2.5">
+          <div id="stat-max-streak" class="text-2xl font-extrabold text-amber-400">0</div>
+          <div class="text-[11px] text-zinc-400 leading-tight mt-0.5">Max Streak</div>
+        </div>
+      </div>
+
+      <!-- Guess Distribution Bar Chart -->
+      <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">Guess Distribution</h3>
+      <div id="guess-distribution" class="space-y-2 mb-6">
+        <!-- Bars injected via JS -->
+      </div>
+
+      <!-- Modal Footer Actions -->
+      <div class="flex items-center justify-between gap-3 pt-4 border-t border-zinc-800">
+        <button id="btn-share-stats" class="flex-1 py-2.5 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-sm transition flex items-center justify-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+          </svg>
+          Share Result
+        </button>
+        <button id="btn-modal-new-game" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm transition">
+          Play Again
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Give Up Confirmation Modal (No browser confirm() used) -->
+  <div id="modal-give-up" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-[#1a1a1b] border border-zinc-700 rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center">
+      <div class="w-12 h-12 rounded-full bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto mb-3">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+      </div>
+      <h3 class="text-lg font-extrabold text-white mb-1">Give Up This Round?</h3>
+      <p class="text-sm text-zinc-400 mb-5">This will reveal the secret word and reset your current winning streak to 0.</p>
+      <div class="flex gap-3">
+        <button data-close-modal="modal-give-up" class="flex-1 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-sm transition">
+          Keep Trying
+        </button>
+        <button id="btn-confirm-give-up" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm transition">
+          Reveal Word
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * WORDLE DARK EDITION - CORE ENGINE
+     * Includes curated target solutions, extensive valid 5-letter English dictionary,
+     * duplicate-letter-accurate evaluation algorithm, animations, and localStorage stats.
+     */
+
+    // Curated high-quality 5-letter target words
+    const TARGET_WORDS = [
+      "ABOUT", "ABOVE", "ABUSE", "ACTOR", "ACUTE", "ADMIT", "ADOPT", "ADULT", "AFTER", "AGAIN",
+      "AGENT", "AGREE", "AHEAD", "ALARM", "ALBUM", "ALERT", "ALIEN", "ALIGN", "ALIKE", "ALIVE",
+      "ALLOW", "ALONE", "ALONG", "ALTER", "AMBER", "AMONG", "ANGEL", "ANGER", "ANGLE", "ANGRY",
+      "APART", "APPLE", "APPLY", "ARENA", "ARGUE", "ARISE", "ARRAY", "ASIDE", "ASSET", "AUDIO",
+      "AUDIT", "AVOID", "AWARD", "AWARE", "BADLY", "BAKER", "BASIC", "BASIS", "BEACH", "BEGAN",
+      "BEGIN", "BEING", "BELOW", "BENCH", "BIRTH", "BLACK", "BLADE", "BLAME", "BLANK", "BLAST",
+      "BLEND", "BLESS", "BLIND", "BLOCK", "BLOOD", "BOARD", "BOOST", "BOOTH", "BOUND", "BRAIN",
+      "BRAND", "BRAVE", "BREAD", "BREAK", "BREED", "BRICK", "BRIDE", "BRIEF", "BRING", "BROAD",
+      "BROKE", "BROWN", "BUILD", "BUILT", "BUYER", "CABLE", "CARRY", "CATCH", "CAUSE", "CHAIN",
+      "CHAIR", "CHAOS", "CHARM", "CHART", "CHASE", "CHEAP", "CHECK", "CHEST", "CHIEF", "CHILD",
+      "CHINA", "CHOSE", "CIVIL", "CLAIM", "CLASS", "CLEAN", "CLEAR", "CLICK", "CLIMB", "CLOCK",
+      "CLOSE", "CLOUD", "COACH", "COAST", "COULD", "COUNT", "COURT", "COVER", "CRAFT", "CRASH",
+      "CRAZY", "CREAM", "CRIME", "CRISP", "CROSS", "CROWD", "CROWN", "CRUSH", "CURVE", "CYCLE",
+      "DAILY", "DANCE", "DATED", "DEALT", "DEATH", "DEBUT", "DELAY", "DEPTH", "DOUBT", "DOZEN",
+      "DRAFT", "DRAMA", "DRANK", "DRAWN", "DREAM", "DRESS", "DRILL", "DRINK", "DRIVE", "DROVE",
+      "DYING", "EAGER", "EARLY", "EARTH", "EIGHT", "ELITE", "EMPTY", "ENEMY", "ENJOY", "ENTER",
+      "ENTRY", "EQUAL", "ERROR", "EVENT", "EVERY", "EXACT", "EXIST", "EXTRA", "FAITH", "FALSE",
+      "FAULT", "FIBER", "FIELD", "FIFTH", "FIFTY", "FIGHT", "FINAL", "FIRST", "FIXED", "FLAME",
+      "FLASH", "FLEET", "FLESH", "FLOAT", "FLOOD", "FLOOR", "FLOUR", "FLUID", "FOCUS", "FORCE",
+      "FORTH", "FOUND", "FRAME", "FRANK", "FRAUD", "FRESH", "FRONT", "FROST", "FRUIT", "FULLY",
+      "FUNNY", "GHOST", "GIANT", "GIVEN", "GLASS", "GLOBE", "GLORY", "GRACE", "GRADE", "GRAIN",
+      "GRAND", "GRANT", "GRAPE", "GRAPH", "GRASP", "GRASS", "GREAT", "GREEN", "GREET", "GRIEF",
+      "GROUP", "GROWN", "GUARD", "GUESS", "GUEST", "GUIDE", "HABIT", "HAPPY", "HARSH", "HEART",
+      "HEAVY", "HENCE", "HONEY", "HORSE", "HOTEL", "HOUSE", "HUMAN", "HUMOR", "IDEAL", "IMAGE",
+      "INDEX", "INNER", "INPUT", "ISSUE", "JOINT", "JUDGE", "JUICE", "KNIFE", "KNOCK", "KNOWN",
+      "LABEL", "LARGE", "LASER", "LATER", "LAUGH", "LAYER", "LEARN", "LEASE", "LEAST", "LEAVE",
+      "LEGAL", "LEMON", "LEVEL", "LIGHT", "LIMIT", "LOCAL", "LOGIC", "LOOSE", "LOVER", "LOWER",
+      "LUCKY", "LUNCH", "MAGIC", "MAJOR", "MAKER", "MARCH", "MATCH", "MAYBE", "MAYOR", "MEANT",
+      "MEDIA", "METAL", "MIGHT", "MINOR", "MINUS", "MIXED", "MODEL", "MONEY", "MONTH", "MORAL",
+      "MOTOR", "MOUNT", "MOUSE", "MOUTH", "MOVIE", "MUSIC", "NERVE", "NEVER", "NEWLY", "NIGHT",
+      "NOISE", "NORTH", "NOTED", "NOVEL", "NURSE", "OCCUR", "OCEAN", "OFFER", "OFTEN", "ONION",
+      "ORDER", "OTHER", "OUGHT", "OUTER", "OWNER", "PAINT", "PANEL", "PAPER", "PARTY", "PEACE",
+      "PHASE", "PHONE", "PHOTO", "PIANO", "PIECE", "PILOT", "PITCH", "PLACE", "PLAIN", "PLANE",
+      "PLANT", "PLATE", "POINT", "POUND", "POWER", "PRESS", "PRICE", "PRIDE", "PRIME", "PRINT",
+      "PRIOR", "PRIZE", "PROOF", "PROUD", "PROVE", "QUEEN", "QUICK", "QUIET", "QUITE", "QUOTE",
+      "RADIO", "RAISE", "RANGE", "RAPID", "RATIO", "REACH", "REACT", "READY", "REALM", "REBEL",
+      "REFER", "RELAX", "REPLY", "RIGHT", "RIVAL", "RIVER", "ROBOT", "ROUGH", "ROUND", "ROUTE",
+      "ROYAL", "RURAL", "SCALE", "SCENE", "SCOPE", "SCORE", "SENSE", "SERVE", "SEVEN", "SHADE",
+      "SHAKE", "SHALL", "SHAPE", "SHARE", "SHARP", "SHEET", "SHELF", "SHELL", "SHIFT", "SHINE",
+      "SHIRT", "SHOCK", "SHOOT", "SHORT", "SHOWN", "SIGHT", "SINCE", "SKILL", "SLEEP", "SLICE",
+      "SLIDE", "SMALL", "SMART", "SMILE", "SMOKE", "SOLID", "SOLVE", "SORRY", "SOUND", "SOUTH",
+      "SPACE", "SPARE", "SPEAK", "SPEED", "SPEND", "SPENT", "SPLIT", "SPOKE", "SPORT", "SQUAD",
+      "STAFF", "STAGE", "STAKE", "STAND", "START", "STATE", "STEAM", "STEEL", "STICK", "STILL",
+      "STOCK", "STONE", "STOOD", "STORE", "STORM", "STORY", "STRIP", "STUCK", "STUDY", "STUFF",
+      "STYLE", "SUGAR", "SUITE", "SUPER", "SWEET", "TABLE", "TAKEN", "TASTE", "TEACH", "THANK",
+      "THEFT", "THEIR", "THEME", "THERE", "THESE", "THICK", "THING", "THINK", "THIRD", "THOSE",
+      "THREE", "THREW", "THROW", "TIGHT", "TIMER", "TIRED", "TITLE", "TODAY", "TOKEN", "TOPIC",
+      "TOTAL", "TOUCH", "TOUGH", "TOWER", "TRACK", "TRADE", "TRAIN", "TREAT", "TREND", "TRIAL",
+      "TRIBE", "TRICK", "TRIED", "TRUCK", "TRULY", "TRUST", "TRUTH", "TWICE", "UNCLE", "UNDER",
+      "UNION", "UNITY", "UNTIL", "UPPER", "UPSET", "URBAN", "USAGE", "USUAL", "VALID", "VALUE",
+      "VIDEO", "VIRUS", "VISIT", "VITAL", "VOICE", "WASTE", "WATCH", "WATER", "WEARY", "WHEEL",
+      "WHERE", "WHICH", "WHILE", "WHITE", "WHOLE", "WHOSE", "WOMAN", "WORLD", "WORRY", "WORSE",
+      "WORST", "WORTH", "WOULD", "WOUND", "WRITE", "WRONG", "WROTE", "YIELD", "YOUNG", "YOUTH"
+    ];
+
+    // Additional valid 5-letter English words accepted as guesses
+    const EXTRA_VALID_WORDS = [
+      "ABIDE", "ACORN", "ACTED", "ADDED", "ADEPT", "ADMIN", "ADORE", "AFFIX", "AGILE", "AGING",
+      "AGONY", "AISLE", "ALGAE", "ALIBI", "ALLAY", "ALLEY", "ALLOT", "ALLOY", "ALOFT", "ALOUD",
+      "ALPHA", "ALTAR", "AMASS", "AMAZE", "AMEND", "AMPLE", "AMUSE", "ANIME", "ANKLE", "ANNEX",
+      "ANNOY", "ANVIL", "AORTA", "APHID", "APRON", "APTLY", "ARBOR", "ARDOR", "ARMOR", "AROMA",
+      "ARROW", "ARSON", "ARTSY", "ASCOT", "ASHEN", "ASKED", "ATLAS", "ATOLL", "ATONE", "ATTIC",
+      "AUNTY", "AVAIL", "AVERT", "AWAIT", "AWAKE", "AWASH", "AWFUL", "AWOKE", "AXIAL", "AZURE",
+      "BACON", "BADGE", "BAGEL", "BAGGY", "BAKED", "BALER", "BALMY", "BANAL", "BANJO", "BARGE",
+      "BARON", "BASAL", "BASIL", "BASIN", "BASTE", "BATCH", "BATHE", "BATON", "BATTY", "BAYOU",
+      "BEADY", "BEARD", "BEAST", "BEECH", "BEEFY", "BEFIT", "BEGET", "BEGUN", "BELCH", "BELIE",
+      "BELLE", "BELLY", "BERET", "BERRY", "BERTH", "BESET", "BEVEL", "BINGE", "BIOME", "BIPED",
+      "BIRCH", "BISON", "BITTY", "BLAND", "BLARE", "BLEAK", "BLEAT", "BLEED", "BLIMP", "BLINK",
+      "BLISS", "BLITZ", "BLOAT", "BLOKE", "BLOND", "BLOOM", "BLOWN", "BLUFF", "BLUNT", "BLURB",
+      "BLURT", "BLUSH", "BOAST", "BOBBY", "BONEY", "BONUS", "BOOBY", "BOOST", "BOOTY", "BOOZE",
+      "BORAX", "BORED", "BOSOM", "BOSSY", "BOTCH", "BOUGH", "BOWEL", "BOXER", "BRACE", "BRAID",
+      "BRAKE", "BRASH", "BRASS", "BRAWN", "BRAWL", "BRIAR", "BRIBE", "BRINE", "BRINK", "BRISK",
+      "BROIL", "BROOD", "BROOK", "BROOM", "BROTH", "BRUNT", "BRUSH", "BRUTE", "BUDDY", "BUDGE",
+      "BUGGY", "BUGLE", "BULGE", "BULKY", "BULLY", "BUNCH", "BUNNY", "BURLY", "BURNT", "BURST",
+      "BUSHY", "BUTCH", "BUXOM", "CABIN", "CACAO", "CACHE", "CACTI", "CADDY", "CADET", "CAGEY",
+      "CAIRN", "CAMEL", "CAMEO", "CANAL", "CANDY", "CANNY", "CANOE", "CANON", "CAPER", "CARAT",
+      "CARGO", "CAROL", "CARVE", "CASTE", "CATER", "CATTY", "CAULK", "CAVERN", "CEDAR", "CHAFE",
+      "CHAFF", "CHALK", "CHAMP", "CHANT", "CHARD", "CHASM", "CHEAT", "CHEEK", "CHEER", "CHESS",
+      "CHICK", "CHIDE", "CHILI", "CHILL", "CHIME", "CHIMP", "CHIRP", "CHOIR", "CHOKE", "CHORD",
+      "CHORE", "CHUNK", "CHURN", "CHUTE", "CIDER", "CIGAR", "CINCH", "CIRCA", "CIVIC", "CLACK",
+      "CLAMP", "CLANG", "CLANK", "CLASH", "CLASP", "CLEFT", "CLERK", "CLIFF", "CLING", "CLOAK",
+      "CLONE", "CLOTH", "CLOUT", "CLOVE", "CLOWN", "CLUCK", "CLUED", "CLUMP", "CLUNG", "COBRA",
+      "COCOA", "COLON", "COLOR", "COMET", "COMFY", "COMIC", "COMMA", "CONCH", "CONDO", "CORAL",
+      "CORER", "CORNY", "COUCH", "COUGH", "COVEN", "COVET", "COWER", "COYLY", "CRACK", "CRAMP",
+      "CRANE", "CRANK", "CRASS", "CRATE", "CRAVE", "CRAWL", "CRAZE", "CREAK", "CREDO", "CREED",
+      "CREEK", "CREEP", "CREME", "CREPE", "CREST", "CRICK", "CRIED", "CRIER", "CRIMP", "CROAK",
+      "CROCK", "CRONE", "CRONY", "CROOK", "CROUP", "CRUDE", "CRUEL", "CRUMB", "CRYPT", "CUBIC",
+      "CUMIN", "CURIO", "CURLY", "CURRY", "CURSE", "CYNIC", "DADDY", "DAISY", "DALLY", "DANDY",
+      "DATUM", "DAUNT", "DEALT", "DEBAR", "DECAY", "DECOR", "DECOY", "DECRY", "DEITY", "DELTA",
+      "DELVE", "DEMON", "DEMUR", "DENIM", "DENSE", "DEPOT", "DERBY", "DETER", "DETOX", "DEUCE",
+      "DEVIL", "DIARY", "DICEY", "DIGIT", "DILLY", "DIMLY", "DINER", "DINGO", "DINGY", "DIODE",
+      "DIRGE", "DIRTY", "DISCO", "DITCH", "DITTO", "DITTY", "DIVER", "DIZZY", "DODGE", "DOGMA",
+      "DOING", "DOLLY", "DONOR", "DONUT", "DOPEY", "DOWDY", "DOWER", "DOWNY", "DOWRY", "DRAIN",
+      "DRAKE", "DRAPE", "DRAWL", "DREAD", "DRIED", "DRIER", "DRIFT", "DROLL", "DRONE", "DROOL",
+      "DROOP", "DROSS", "DROWN", "DRUID", "DRUNK", "DRYER", "DRYLY", "DUCHY", "DUMMY", "DUMPY",
+      "DUNCE", "DUSKY", "DUSTY", "DUTCH", "DUVET", "DWARF", "DWELL", "DWELT", "EAGLE", "EASEL",
+      "EATEN", "EATER", "EBONY", "EDICT", "EDIFY", "EERIE", "EGRET", "EJECT", "ELATE", "ELBOW",
+      "ELDER", "ELECT", "ELEGY", "ELFIN", "ELIDE", "ELOPE", "ELUDE", "EMAIL", "EMBED", "EMBER",
+      "EMCEE", "ENDOW", "ENEMA", "ENNUI", "ENSUE", "ENVOY", "EPOCH", "EPOXY", "EQUIP", "ERASE",
+      "ERECT", "ERODE", "ERUPT", "ESSAY", "ESTER", "ETHER", "ETHIC", "ETHOS", "EVADE", "EVICT",
+      "EVOKE", "EXALT", "EXCEL", "EXERT", "EXILE", "EXPEL", "EXTOL", "EXULT", "FABLE", "FACET",
+      "FAINT", "FAIRY", "FANCY", "FARCE", "FATAL", "FATTY", "FAUNA", "FAVOR", "FEAST", "FECAL",
+      "FEIGN", "FELLA", "FELON", "FEMME", "FEMUR", "FENCE", "FERAL", "FERRY", "FETAL", "FETCH",
+      "FETID", "FETUS", "FEVER", "FEWER", "FICUS", "FIEND", "FIERY", "FILET", "FILLY", "FILMY",
+      "FILTH", "FINCH", "FINER", "FIRST", "FISHY", "FIXER", "FIZZY", "FJORD", "FLACK", "FLAIL",
+      "FLAIR", "FLAKE", "FLAKY", "FLANK", "FLARE", "FLASK", "FLECK", "FLICK", "FLIER", "FLING",
+      "FLINT", "FLIRT", "FLOCK", "FLORA", "FLOSS", "FLOUT", "FLOWN", "FLUFF", "FLUKE", "FLUME",
+      "FLUNG", "FLUNK", "FLUSH", "FLUTE", "FLYER", "FOAMY", "FOCAL", "FOGGY", "FOIST", "FOLIO",
+      "FOLLY", "FORAY", "FORGE", "FORGO", "FORTE", "FORUM", "FOYER", "FRAIL", "FREAK", "FREED",
+      "FREER", "FRIAR", "FRIED", "FRILL", "FRISK", "FRITZ", "FROCK", "FROND", "FROTH", "FROWN",
+      "FROZE", "FUDGE", "FUGUE", "FUNGI", "FUNKY", "FUROR", "FURRY", "FUSSY", "FUZZY", "GAFFE",
+      "GAILY", "GAMER", "GAMMA", "GAMUT", "GASSY", "GAUDY", "GAUGE", "GAUNT", "GAUZE", "GAVEL",
+      "GAWKY", "GECKO", "GEESE", "GENIE", "GENRE", "GHOUL", "GIDDY", "GIRTH", "GIZMO", "GLADE",
+      "GLAND", "GLARE", "GLAZE", "GLEAM", "GLEAN", "GLIDE", "GLINT", "GLOAT", "GLOOM", "GLOSS",
+      "GLOVE", "GLYPH", "GNASH", "GNOME", "GODLY", "GOING", "GOLEM", "GOLLY", "GONAD", "GONER",
+      "GOODY", "GOOEY", "GOOFY", "GOOSE", "GORGE", "GOUGE", "GOURD", "GRAFT", "GRAIL", "GRAVE",
+      "GRAVY", "GRAZE", "GREED", "GRILL", "GRIME", "GRIMY", "GRIND", "GRIPE", "GROAN", "GROIN",
+      "GROOM", "GROPE", "GROSS", "GROUT", "GROVE", "GROWL", "GRUEL", "GRUFF", "GRUNT", "GUAVA",
+      "GUILD", "GUILE", "GUILT", "GUISE", "GULCH", "GULLY", "GUMBO", "GUMMY", "GUPPY", "GUSTO",
+      "GUSTY", "GYPSY", "HAIRY", "HALVE", "HANDY", "HARDY", "HAREM", "HARPY", "HARRY", "HASTE",
+      "HASTY", "HATCH", "HATER", "HAUNT", "HAUTE", "HAVEN", "HAVOC", "HAZEL", "HEADY", "HEARD",
+      "HEATH", "HEAVE", "HEDGE", "HEFTY", "HEIST", "HELIX", "HELLO", "HERON", "HILLY", "HINGE",
+      "HIPPO", "HIPPY", "HITCH", "HOARD", "HOBBY", "HOIST", "HOLLY", "HOMER", "HORDE", "HORNY",
+      "HOUND", "HOVEL", "HOVER", "HOWDY", "HUMID", "HUMPH", "HUMUS", "HUNCH", "HUNKY", "HURRY",
+      "HUSKY", "HUSSY", "HUTCH", "HYDRO", "HYENA", "HYMEN", "HYPER", "ICILY", "ICING", "IDIOM",
+      "IDIOT", "IDLER", "IDYLL", "IGLOO", "ILIAC", "IMBUE", "IMPEL", "IMPLY", "INANE", "INBOX",
+      "INCUR", "INEPT", "INERT", "INFER", "INGOT", "INLAY", "INLET", "INTER", "INTRO", "IONIC",
+      "IRATE", "IRONY", "ISLET", "ITCHY", "IVORY", "JAUNT", "JAZZY", "JELLY", "JERKY", "JETTY",
+      "JEWEL", "JIFFY", "JOKER", "JOLLY", "JOUST", "JUICY", "JUMBO", "JUMPY", "JUNTA", "JUROR",
+      "KAPPA", "KARMA", "KAYAK", "KEBAB", "KHAKI", "KINKY", "KIOSK", "KITTY", "KNACK", "KNAVE",
+      "KNEAD", "KNEED", "KNEEL", "KNELT", "KOALA", "KRILL", "LADEN", "LADLE", "LAGER", "LANCE",
+      "LANKY", "LAPEL", "LAPSE", "LARVA", "LASSO", "LATCH", "LATHE", "LATTE", "LEACH", "LEAFY",
+      "LEAKY", "LEANT", "LEAPT", "LEDGE", "LEECH", "LEERY", "LEFTY", "LEGGY", "LEMUR", "LEPER",
+      "LEVEE", "LIBEL", "LIEGE", "LIKEN", "LILAC", "LIMBO", "LINEN", "LINER", "LINGO", "LIPID",
+      "LITHE", "LIVER", "LIVID", "LLAMA", "LOAMY", "LOATH", "LOBBY", "LOCUS", "LODGE", "LOFTY",
+      "LOGIN", "LOOPY", "LORRY", "LOSER", "LOUSE", "LOUSY", "LOWLY", "LOYAL", "LUCID", "LUMEN",
+      "LUMPY", "LUNAR", "LUNGE", "LUPUS", "LURCH", "LURID", "LUSTY", "LYING", "LYMPH", "LYRIC",
+      "MACAW", "MACHO", "MACRO", "MADAM", "MADLY", "MAFIA", "MAGMA", "MAIZE", "MAMBO", "MAMMA",
+      "MANGA", "MANGE", "MANGO", "MANGY", "MANIA", "MANIC", "MANLY", "MANOR", "MAPLE", "MARRY",
+      "MARSH", "MASON", "MASSE", "MATEY", "MAUVE", "MAXIM", "MEALY", "MEATY", "MECCA", "MEDAL",
+      "MEDIC", "MELEE", "MELON", "MERCY", "MERGE", "MERIT", "MERRY", "METER", "METRO", "MICRO",
+      "MIDGE", "MIDST", "MIMIC", "MINCE", "MINER", "MINIM", "MINTY", "MIRTH", "MISER", "MISSY",
+      "MOCHA", "MODAL", "MODEM", "MOGUL", "MOIST", "MOLAR", "MOLDY", "MOODY", "MOOSE", "MORON",
+      "MORPH", "MOSSY", "MOTEL", "MOTIF", "MOTTO", "MOULT", "MOUND", "MOURN", "MUCKY", "MUCUS",
+      "MUDDY", "MULCH", "MUMMY", "MUNCH", "MURAL", "MURKY", "MUSHY", "MUSKY", "MUSTY", "MYRRH",
+      "NADIR", "NAIVE", "NANNY", "NASAL", "NASTY", "NATAL", "NAVAL", "NAVEL", "NEEDY", "NEIGH",
+      "NERDY", "NEWLY", "NICER", "NICHE", "NIECE", "NINJA", "NINNY", "NINTH", "NOBLE", "NOBLY",
+      "NOISY", "NOMAD", "NOOSE", "NOSEY", "NOTCH", "NUDGE", "NUTTY", "NYLON", "NYMPH", "OAKEN",
+      "OBESE", "OCTAL", "OCTET", "ODDER", "ODDLY", "OFFAL", "OLDEN", "OLDER", "OLIVE", "OMBRE",
+      "OMEGA", "ONSET", "OPERA", "OPINE", "OPIUM", "OPTIC", "ORBIT", "ORGAN", "OTTER", "OUNCE",
+      "OUTDO", "OUTGO", "OVARY", "OVATE", "OVERT", "OVINE", "OVOID", "OWING", "OXIDE", "OZONE",
+      "PADDY", "PAGAN", "PALER", "PALSY", "PANSY", "PAPAL", "PARER", "PARKA", "PARRY", "PARSE",
+      "PASTA", "PASTE", "PASTY", "PATCH", "PATIO", "PATSY", "PATTY", "PAUSE", "PAYEE", "PAYER",
+      "PEACH", "PEARL", "PECAN", "PEDAL", "PENAL", "PENCE", "PENNE", "PENNY", "PERCH", "PERIL",
+      "PERKY", "PESKY", "PESTO", "PETAL", "PETTY", "PICKY", "PIETY", "PIGGY", "PINCH", "PINEY",
+      "PINKY", "PINTO", "PIPER", "PIQUE", "PITHY", "PIVOT", "PIXEL", "PIXIE", "PIZZA", "PLAID",
+      "PLAIT", "PLANK", "PLAZA", "PLEAD", "PLEAT", "PLIED", "PLIER", "PLUCK", "PLUMB", "PLUME",
+      "PLUMP", "PLUNK", "PLUSH", "POESY", "POISE", "POKER", "POLAR", "POLKA", "POLYP", "POOCH",
+      "POPPY", "PORCH", "POSER", "POSIT", "POSSE", "POUCH", "POUTY", "PRANK", "PRAWN", "PREEN",
+      "PRICK", "PRIED", "PRIMO", "PRIVY", "PROBE", "PRONE", "PRONG", "PROSE", "PROWL", "PROXY",
+      "PRUDE", "PRUNE", "PSALM", "PUBIC", "PUDGY", "PUFFY", "PULPY", "PULSE", "PUNCH", "PUPIL",
+      "PUPPY", "PUREE", "PURER", "PURGE", "PURSE", "PUSHY", "PUTTY", "PYGMY", "QUACK", "QUAIL",
+      "QUAKE", "QUALM", "QUARK", "QUART", "QUASH", "QUASI", "QUEER", "QUELL", "QUERY", "QUEST",
+      "QUEUE", "QUILL", "QUILT", "QUIRK", "QUOTA", "RABBI", "RABID", "RACER", "RADAR", "RADII",
+      "RAINY", "RALLY", "RALPH", "RAMEN", "RANCH", "RANDY", "RANGY", "RARER", "RASPY", "RATTY",
+      "RAVEN", "RAYON", "RAZOR", "REARM", "REBAR", "REBUS", "REBUT", "RECAP", "RECUR", "RECUT",
+      "REEDY", "REFIT", "REGAL", "REHAB", "REIGN", "RELAY", "RELIC", "REMIT", "RENAL", "RENEW",
+      "REPAY", "REPEL", "RERUN", "RESIN", "RETCH", "RETRO", "RETRY", "REUSE", "REVEL", "REVUE",
+      "RHINO", "RHYME", "RIDER", "RIDGE", "RIFLE", "RIGID", "RIGOR", "RINSE", "RIPEN", "RIPER",
+      "RISEN", "RISER", "RISKY", "ROACH", "ROAST", "ROBIN", "ROCKY", "RODEO", "ROGER", "ROGUE",
+      "ROOMY", "ROOST", "ROTOR", "ROUGE", "ROWDY", "RUDDY", "RUDER", "RUGBY", "RULER", "RUMBA",
+      "RUMOR", "RUPEE", "RUSTY", "SADLY", "SAFER", "SAINT", "SALAD", "SALLY", "SALON", "SALSA",
+      "SALTY", "SALVE", "SALVO", "SANDY", "SANER", "SAPPY", "SASSY", "SATIN", "SATYR", "SAUCE",
+      "SAUCY", "SAUNA", "SAUTE", "SAVOR", "SAVOY", "SAVVY", "SCALD", "SCALP", "SCALY", "SCAMP",
+      "SCANT", "SCARE", "SCARF", "SCARY", "SCENT", "SCION", "SCOFF", "SCOLD", "SCONE", "SCOOP",
+      "SCORN", "SCOUR", "SCOUT", "SCOWL", "SCRAM", "SCRAP", "SCREE", "SCREW", "SCRUB", "SCRUM",
+      "SCUBA", "SEDAN", "SEEDY", "SEGUE", "SEIZE", "SEMEN", "SEPIA", "SERIF", "SERUM", "SETUP",
+      "SEVER", "SEWER", "SHACK", "SHADY", "SHAFT", "SHAKY", "SHALE", "SHALT", "SHAME", "SHANK",
+      "SHARD", "SHARK", "SHAVE", "SHAWL", "SHEAR", "SHEEN", "SHEEP", "SHEER", "SHIED", "SHIRE",
+      "SHIRK", "SHOAL", "SHONE", "SHOOK", "SHORE", "SHORN", "SHOUT", "SHOVE", "SHRED", "SHREW",
+      "SHRUB", "SHRUG", "SHUCK", "SHUNT", "SHUSH", "SHYLY", "SIEGE", "SIEVE", "SIGMA", "SILKY",
+      "SILLY", "SINGE", "SIREN", "SISSY", "SIXTH", "SIXTY", "SKATE", "SKIER", "SKIFF", "SKIMP",
+      "SKIRT", "SKULK", "SKULL", "SKUNK", "SLACK", "SLAIN", "SLANG", "SLANT", "SLASH", "SLATE",
+      "SLEEK", "SLEET", "SLEPT", "SLICK", "SLIME", "SLIMY", "SLING", "SLINK", "SLOOP", "SLOPE",
+      "SLOSH", "SLOTH", "SLUMP", "SLUNG", "SLUNK", "SLURP", "SLUSH", "SLYLY", "SMACK", "SMASH",
+      "SMEAR", "SMELL", "SMELT", "SMIRK", "SMITE", "SMITH", "SMOCK", "SMOKY", "SMOTE", "SNACK",
+      "SNAIL", "SNAKE", "SNAKY", "SNARE", "SNARL", "SNEAK", "SNEER", "SNIDE", "SNIFF", "SNIPE",
+      "SNOOP", "SNORE", "SNORT", "SNOUT", "SNOWY", "SNUCK", "SNUFF", "SOAPY", "SOBER", "SOGGY",
+      "SOLAR", "SONAR", "SONIC", "SOOTH", "SOOTY", "SPADE", "SPANK", "SPARK", "SPASM", "SPAWN",
+      "SPEAR", "SPECK", "SPELL", "SPELT", "SPERM", "SPICE", "SPICY", "SPIED", "SPIEL", "SPIKE",
+      "SPIKY", "SPILL", "SPILT", "SPINE", "SPINY", "SPIRE", "SPITE", "SPLAT", "SPOIL", "SPOOF",
+      "SPOOK", "SPOOL", "SPOON", "SPORE", "SPOUT", "SPRAY", "SPREE", "SPRIG", "SPUNK", "SPURN",
+      "SPURT", "SQUAT", "SQUIB", "STACK", "STAIN", "STAIR", "STALE", "STALK", "STALL", "STAMP",
+      "STANK", "STARE", "STARK", "STAVE", "STEAD", "STEAK", "STEAL", "STEED", "STEEP", "STEER",
+      "STEIN", "STERN", "STIFF", "STILT", "STING", "STINK", "STINT", "STOIC", "STOKE", "STOLE",
+      "STOMP", "STONY", "STORK", "STOUT", "STOVE", "STRAP", "STRAW", "STRAY", "STRUT", "STUMP",
+      "STUNG", "STUNK", "STUNT", "SUAVE", "SULKY", "SULLY", "SUMAC", "SUNNY", "SURER", "SURGE",
+      "SURLY", "SUSHI", "SWAMI", "SWAMP", "SWARM", "SWASH", "SWATH", "SWEAR", "SWEAT", "SWEEP",
+      "SWELL", "SWEPT", "SWIFT", "SWILL", "SWINE", "SWING", "SWIRL", "SWISH", "SWOON", "SWOOP",
+      "SWORD", "SWORE", "SWORN", "SWUNG", "SYNOD", "SYRUP", "TABBY", "TABOO", "TACIT", "TACKY",
+      "TAFFY", "TAINT", "TAKER", "TALLY", "TALON", "TAMER", "TANGO", "TANGY", "TAPER", "TAPIR",
+      "TARDY", "TAROT", "TASTY", "TATTY", "TAUNT", "TAWNY", "TEARY", "TEASE", "TEDDY", "TEETH",
+      "TEMPO", "TENET", "TENOR", "TENSE", "TENTH", "TEPEE", "TEPID", "TERRA", "TERSE", "TESTY",
+      "THORN", "THUMB", "THUMP", "THYME", "TIARA", "TIBIA", "TIDAL", "TIGER", "TILDE", "TIMID",
+      "TIPSY", "TITAN", "TITHE", "TOAST", "TODAY", "TONAL", "TONGA", "TONIC", "TOOTH", "TOPAZ",
+      "TORCH", "TORSO", "TORUS", "TOTEM", "TOXIC", "TOXIN", "TRACE", "TRACT", "TRAIL", "TRAIT",
+      "TRAMP", "TRASH", "TRAWL", "TREAD", "TRIAD", "TRICE", "TRITE", "TROLL", "TROOP", "TROPE",
+      "TROUT", "TROVE", "TRUCE", "TRUSS", "TRYST", "TUBAL", "TUBER", "TULIP", "TULLE", "TUMOR",
+      "TUNIC", "TURBO", "TUTOR", "TWANG", "TWEAK", "TWEED", "TWEET", "TWINE", "TWIRL", "TWIST",
+      "TWIXT", "TYING", "UDDER", "ULCER", "ULTRA", "UMBRA", "UNARM", "UNARY", "UNBOX", "UNCUT",
+      "UNDID", "UNDUE", "UNFED", "UNFIT", "UNIFY", "UNLIT", "UNMET", "UNSET", "UNTIE", "UNWED",
+      "UNZIP", "USHER", "USING", "USURP", "UTILE", "UTTER", "VAGUE", "VALET", "VALOR", "VALVE",
+      "VAPID", "VAPOR", "VAULT", "VAUNT", "VEGAN", "VENOM", "VENUE", "VERGE", "VERSE", "VERSO",
+      "VERVE", "VICAR", "VIGIL", "VIGOR", "VILLA", "VINYL", "VIOLA", "VIPER", "VIRAL", "VISOR",
+      "VISTA", "VIVID", "VIXEN", "VOCAL", "VODKA", "VOGUE", "VOILA", "VOMIT", "VOTER", "VOUCH",
+      "VOWEL", "VYING", "WACKY", "WAFER", "WAGER", "WAGON", "WAIST", "WAIVE", "WALTZ", "WARTY",
+      "WAXEN", "WEAVE", "WEDGE", "WEEDY", "WEIGH", "WEIRD", "WELCH", "WELSH", "WHACK", "WHALE",
+      "WHARF", "WHEAT", "WHELP", "WHIFF", "WHINY", "WHIRL", "WHISK", "WIDEN", "WIDER", "WIDOW",
+      "WIDTH", "WIELD", "WIGHT", "WILLY", "WIMPY", "WINCE", "WINCH", "WINDY", "WISER", "WISPY",
+      "WITCH", "WITTY", "WOKEN", "WOMEN", "WOODY", "WOOER", "WOOLY", "WOOZY", "WORDY", "WOVEN",
+      "WRACK", "WRATH", "WREAK", "WRECK", "WREST", "WRING", "WRIST", "WRYLY", "YACHT", "YEARN",
+      "YEAST", "ZEBRA", "ZESTY", "ZONAL"
+    ];
+
+    // Combined Set for O(1) instant word validation
+    const VALID_GUESSES = new Set([...TARGET_WORDS, ...EXTRA_VALID_WORDS]);
+
+    // Game Constants
+    const ROWS = 6;
+    const COLS = 5;
+    const WIN_MESSAGES = ["Genius!", "Magnificent!", "Impressive!", "Splendid!", "Great!", "Phew!"];
+    const KEYBOARD_LAYOUT = [
+      ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+      ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+      ["ENTER", "Z", "X", "C", "V", "B", "N", "M", "BACKSPACE"]
+    ];
+
+    // Game State
+    let secretWord = "";
+    let currentRow = 0;
+    let currentCol = 0;
+    let grid = [];
+    let evaluations = [];
+    let isGameOver = false;
+    let isRevealing = false;
+    let keyStates = {}; // Map of letter -> 'correct' | 'present' | 'absent'
+
+    // Persistent Statistics State
+    const STATS_STORAGE_KEY = "wordle_dark_edition_stats_v1";
+    let stats = {
+      played: 0,
+      wins: 0,
+      currentStreak: 0,
+      maxStreak: 0,
+      distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }
+    };
+
+    // DOM References
+    const boardEl = document.getElementById("board");
+    const keyboardEl = document.getElementById("keyboard");
+    const toastContainerEl = document.getElementById("toast-container");
+
+    /**
+     * Load statistics safely from localStorage
+     */
+    function loadStats() {
+      try {
+        const raw = localStorage.getItem(STATS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          stats = {
+            played: parsed.played || 0,
+            wins: parsed.wins || 0,
+            currentStreak: parsed.currentStreak || 0,
+            maxStreak: parsed.maxStreak || 0,
+            distribution: {
+              1: parsed.distribution?.[1] || 0,
+              2: parsed.distribution?.[2] || 0,
+              3: parsed.distribution?.[3] || 0,
+              4: parsed.distribution?.[4] || 0,
+              5: parsed.distribution?.[5] || 0,
+              6: parsed.distribution?.[6] || 0
+            }
+          };
+        }
+      } catch (err) {
+        console.warn("Could not read stats from localStorage:", err);
+      }
+    }
+
+    /**
+     * Save statistics safely to localStorage
+     */
+    function saveStats() {
+      try {
+        localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
+      } catch (err) {
+        console.warn("Could not save stats to localStorage:", err);
+      }
+    }
+
+    /**
+     * Display a crisp floating toast message
+     */
+    function showToast(message, duration = 1800) {
+      const toast = document.createElement("div");
+      toast.className = "toast-item bg-zinc-100 text-zinc-950 font-bold text-sm px-4 py-2.5 rounded-lg shadow-xl text-center tracking-wide";
+      toast.textContent = message;
+      toastContainerEl.prepend(toast);
+
+      setTimeout(() => {
+        toast.style.transition = "opacity 0.25s ease, transform 0.25s ease";
+        toast.style.opacity = "0";
+        toast.style.transform = "translateY(-6px)";
+        setTimeout(() => toast.remove(), 260);
+      }, duration);
+    }
+
+    /**
+     * Build the 6x5 DOM grid
+     */
+    function buildBoard() {
+      boardEl.innerHTML = "";
+      for (let r = 0; r < ROWS; r++) {
+        const rowEl = document.createElement("div");
+        rowEl.id = `row-${r}`;
+        rowEl.className = "grid grid-cols-5 gap-1.5";
+        for (let c = 0; c < COLS; c++) {
+          const tileEl = document.createElement("div");
+          tileEl.id = `tile-${r}-${c}`;
+          tileEl.className = "tile";
+          tileEl.dataset.state = "empty";
+          rowEl.appendChild(tileEl);
+        }
+        boardEl.appendChild(rowEl);
+      }
+    }
+
+    /**
+     * Build the interactive QWERTY on-screen keyboard
+     */
+    function buildKeyboard() {
+      keyboardEl.innerHTML = "";
+      KEYBOARD_LAYOUT.forEach((rowKeys, rowIdx) => {
+        const rowEl = document.createElement("div");
+        rowEl.className = "flex justify-center gap-1 sm:gap-1.5 w-full";
+        if (rowIdx === 1) {
+          rowEl.classList.add("px-3", "sm:px-5");
+        }
+
+        rowKeys.forEach((key) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.dataset.key = key;
+          btn.className = "key-btn";
+
+          if (key === "ENTER" || key === "BACKSPACE") {
+            btn.style.flex = "1.55";
+            btn.classList.add("text-xs", "sm:text-sm", "px-1");
+          } else {
+            btn.style.flex = "1";
+          }
+
+          if (key === "BACKSPACE") {
+            btn.setAttribute("aria-label", "Backspace");
+            btn.innerHTML = `
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z" />
+              </svg>
+            `;
+          } else {
+            btn.textContent = key;
+          }
+
+          btn.addEventListener("click", () => handleKeyInput(key));
+          rowEl.appendChild(btn);
+        });
+
+        keyboardEl.appendChild(rowEl);
+      });
+    }
+
+    /**
+     * Start or reset a game round
+     */
+    function initNewGame(announce = false) {
+      secretWord = TARGET_WORDS[Math.floor(Math.random() * TARGET_WORDS.length)];
+      currentRow = 0;
+      currentCol = 0;
+      isGameOver = false;
+      isRevealing = false;
+      keyStates = {};
+      grid = Array.from({ length: ROWS }, () => Array(COLS).fill(""));
+      evaluations = [];
+
+      buildBoard();
+      buildKeyboard();
+
+      if (announce) {
+        showToast("New word ready! Good luck!", 1400);
+      }
+    }
+
+    /**
+     * Handle letter, Enter, or Backspace input
+     */
+    function handleKeyInput(key) {
+      if (isGameOver || isRevealing) return;
+
+      // Ignore input if any modal is open
+      if (isAnyModalOpen()) return;
+
+      if (key === "BACKSPACE" || key === "DELETE") {
+        deleteLetter();
+      } else if (key === "ENTER") {
+        submitGuess();
+      } else if (/^[A-Z]$/.test(key)) {
+        addLetter(key);
+      }
+    }
+
+    /**
+     * Append a letter to the current active row
+     */
+    function addLetter(letter) {
+      if (currentCol >= COLS) return;
+      grid[currentRow][currentCol] = letter;
+      const tile = document.getElementById(`tile-${currentRow}-${currentCol}`);
+      tile.textContent = letter;
+      tile.dataset.state = "tbd";
+      currentCol++;
+    }
+
+    /**
+     * Remove the last letter from the current active row
+     */
+    function deleteLetter() {
+      if (currentCol <= 0) return;
+      currentCol--;
+      grid[currentRow][currentCol] = "";
+      const tile = document.getElementById(`tile-${currentRow}-${currentCol}`);
+      tile.textContent = "";
+      tile.dataset.state = "empty";
+    }
+
+    /**
+     * Trigger horizontal shake animation on invalid guess row
+     */
+    function shakeCurrentRow() {
+      const rowEl = document.getElementById(`row-${currentRow}`);
+      rowEl.classList.remove("animate-shake");
+      void rowEl.offsetWidth; // Force reflow
+      rowEl.classList.add("animate-shake");
+    }
+
+    /**
+     * Evaluate a 5-letter guess against the secret word accurately (handles duplicate letters)
+     */
+    function evaluateGuess(guess, target) {
+      const result = Array(COLS).fill("absent");
+      const targetChars = target.split("");
+      const guessChars = guess.split("");
+      const usedTarget = Array(COLS).fill(false);
+
+      // Pass 1: Exact position matches (Green)
+      for (let i = 0; i < COLS; i++) {
+        if (guessChars[i] === targetChars[i]) {
+          result[i] = "correct";
+          usedTarget[i] = true;
+        }
+      }
+
+      // Pass 2: Misplaced letters (Yellow)
+      for (let i = 0; i < COLS; i++) {
+        if (result[i] === "correct") continue;
+        for (let j = 0; j < COLS; j++) {
+          if (!usedTarget[j] && guessChars[i] === targetChars[j]) {
+            result[i] = "present";
+            usedTarget[j] = true;
+            break;
+          }
+        }
+      }
+
+      return result;
+    }
+
+    /**
+     * Update keyboard key colors with priority: correct > present > absent
+     */
+    function updateKeyboardState(letter, newState) {
+      const priority = { correct: 3, present: 2, absent: 1 };
+      const current = keyStates[letter];
+      if (!current || priority[newState] > priority[current]) {
+        keyStates[letter] = newState;
+        const keyBtn = keyboardEl.querySelector(`button[data-key="${letter}"]`);
+        if (keyBtn) {
+          keyBtn.dataset.state = newState;
+        }
+      }
+    }
+
+    /**
+     * Submit and animate the current row guess
+     */
+    function submitGuess() {
+      if (currentCol < COLS) {
+        shakeCurrentRow();
+        showToast("Not enough letters");
+        return;
+      }
+
+      const guessWord = grid[currentRow].join("");
+      if (!VALID_GUESSES.has(guessWord)) {
+        shakeCurrentRow();
+        showToast("Not in word list");
+        return;
+      }
+
+      isRevealing = true;
+      const rowEvaluation = evaluateGuess(guessWord, secretWord);
+      evaluations.push(rowEvaluation);
+      const activeRow = currentRow;
+
+      // Sequential 3D flip reveal for each tile
+      for (let c = 0; c < COLS; c++) {
+        const tile = document.getElementById(`tile-${activeRow}-${c}`);
+        const letter = guessWord[c];
+        const state = rowEvaluation[c];
+
+        setTimeout(() => {
+          tile.classList.add("animate-flip-in");
+
+          setTimeout(() => {
+            tile.classList.remove("animate-flip-in");
+            tile.dataset.state = state;
+            tile.classList.add("animate-flip-out");
+            updateKeyboardState(letter, state);
+          }, 220);
+        }, c * 280);
+      }
+
+      // Completion callback after all 5 tiles finish flipping
+      const totalRevealTime = (COLS - 1) * 280 + 480;
+      setTimeout(() => {
+        isRevealing = false;
+        const isWin = guessWord === secretWord;
+
+        if (isWin) {
+          isGameOver = true;
+          celebrateWin(activeRow);
+          recordGameResult(true, activeRow + 1);
+          showToast(WIN_MESSAGES[activeRow] || "Splendid!", 2500);
+          setTimeout(() => openModal("modal-stats"), 1600);
+        } else if (activeRow === ROWS - 1) {
+          isGameOver = true;
+          recordGameResult(false, 0);
+          showToast(`The word was ${secretWord}`, 3500);
+          setTimeout(() => openModal("modal-stats"), 1800);
+        } else {
+          currentRow++;
+          currentCol = 0;
+        }
+      }, totalRevealTime);
+    }
+
+    /**
+     * Wave bounce animation on winning row
+     */
+    function celebrateWin(rowIdx) {
+      for (let c = 0; c < COLS; c++) {
+        const tile = document.getElementById(`tile-${rowIdx}-${c}`);
+        setTimeout(() => {
+          tile.classList.remove("animate-flip-out");
+          tile.classList.add("animate-bounce-win");
+        }, c * 90);
+      }
+    }
+
+    /**
+     * Record game outcome into statistics & localStorage
+     */
+    function recordGameResult(won, guessAttempt) {
+      stats.played += 1;
+      if (won) {
+        stats.wins += 1;
+        stats.currentStreak += 1;
+        if (stats.currentStreak > stats.maxStreak) {
+          stats.maxStreak = stats.currentStreak;
+        }
+        if (guessAttempt >= 1 && guessAttempt <= 6) {
+          stats.distribution[guessAttempt] = (stats.distribution[guessAttempt] || 0) + 1;
+        }
+      } else {
+        stats.currentStreak = 0;
+      }
+      saveStats();
+      renderStatsModal(won ? guessAttempt : null);
+    }
+
+    /**
+     * Render updated statistics & distribution bars inside the Stats Modal
+     */
+    function renderStatsModal(highlightGuess = null) {
+      document.getElementById("stat-played").textContent = stats.played;
+      const winPct = stats.played > 0 ? Math.round((stats.wins / stats.played) * 100) : 0;
+      document.getElementById("stat-win-pct").textContent = winPct;
+      document.getElementById("stat-streak").textContent = stats.currentStreak;
+      document.getElementById("stat-max-streak").textContent = stats.maxStreak;
+
+      const distContainer = document.getElementById("guess-distribution");
+      distContainer.innerHTML = "";
+      const maxVal = Math.max(1, ...Object.values(stats.distribution));
+
+      for (let i = 1; i <= 6; i++) {
+        const count = stats.distribution[i] || 0;
+        const pct = Math.max(8, Math.round((count / maxVal) * 100));
+        const isHighlighted = highlightGuess === i;
+
+        const row = document.createElement("div");
+        row.className = "flex items-center gap-2 text-xs font-bold";
+        row.innerHTML = `
+          <span class="w-3 text-zinc-300">${i}</span>
+          <div class="flex-1 bg-zinc-900 rounded overflow-hidden">
+            <div style="width: ${pct}%" class="py-1 px-2 text-right text-white rounded transition-all duration-500 ${isHighlighted ? "bg-[#538d4e]" : "bg-zinc-700"}">
+              ${count}
+            </div>
+          </div>
+        `;
+        distContainer.appendChild(row);
+      }
+    }
+
+    /**
+     * Generate emoji grid summary and copy to clipboard using execCommand fallback
+     */
+    function shareGameResult() {
+      const scoreText = isGameOver && evaluations.length > 0 && grid[evaluations.length - 1].join("") === secretWord
+        ? `${evaluations.length}/6`
+        : `X/6`;
+
+      const emojiRows = evaluations.map((row) =>
+        row.map((state) => {
+          if (state === "correct") return "🟩";
+          if (state === "present") return "🟨";
+          return "⬛";
+        }).join("")
+      );
+
+      const sharePayload = `Wordle Dark Edition ${scoreText}\nStreak: ${stats.currentStreak} 🔥\n\n${emojiRows.join("\n")}`;
+
+      // Reliable iFrame-compatible copy method
+      const textArea = document.createElement("textarea");
+      textArea.value = sharePayload;
+      textArea.style.position = "fixed";
+      textArea.style.opacity = "0";
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      try {
+        document.execCommand("copy");
+        showToast("Copied result to clipboard!");
+      } catch (err) {
+        showToast("Unable to copy result");
+      }
+      document.body.removeChild(textArea);
+    }
+
+    /**
+     * Modal helpers
+     */
+    function openModal(modalId) {
+      if (modalId === "modal-stats") {
+        renderStatsModal();
+      }
+      const modal = document.getElementById(modalId);
+      if (modal) {
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+    }
+
+    function closeModal(modalId) {
+      const modal = document.getElementById(modalId);
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+    }
+
+    function isAnyModalOpen() {
+      return ["modal-help", "modal-stats", "modal-give-up"].some((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains("hidden");
+      });
+    }
+
+    /**
+     * Event Listeners Setup
+     */
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === "Escape") {
+        ["modal-help", "modal-stats", "modal-give-up"].forEach(closeModal);
+        return;
+      }
+
+      const key = e.key.toUpperCase();
+      if (key === "BACKSPACE" || key === "ENTER" || /^[A-Z]$/.test(key)) {
+        e.preventDefault();
+        handleKeyInput(key);
+      }
+    });
+
+    // Header & Modal Button Bindings
+    document.getElementById("btn-help").addEventListener("click", () => openModal("modal-help"));
+    document.getElementById("btn-stats").addEventListener("click", () => openModal("modal-stats"));
+
+    document.getElementById("btn-new-game").addEventListener("click", () => {
+      initNewGame(true);
+    });
+
+    document.getElementById("btn-modal-new-game").addEventListener("click", () => {
+      closeModal("modal-stats");
+      initNewGame(true);
+    });
+
+    document.getElementById("btn-give-up").addEventListener("click", () => {
+      if (isGameOver) {
+        showToast(`Word was ${secretWord} — click New Game!`);
+        return;
+      }
+      if (isRevealing) return;
+      openModal("modal-give-up");
+    });
+
+    document.getElementById("btn-confirm-give-up").addEventListener("click", () => {
+      closeModal("modal-give-up");
+      if (!isGameOver) {
+        isGameOver = true;
+        recordGameResult(false, 0);
+        showToast(`Secret word: ${secretWord}`, 3500);
+        setTimeout(() => openModal("modal-stats"), 1400);
+      }
+    });
+
+    document.getElementById("btn-share-stats").addEventListener("click", shareGameResult);
+
+    // Close modals when clicking close buttons or backdrop
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
+    });
+
+    ["modal-help", "modal-stats", "modal-give-up"].forEach((id) => {
+      const backdrop = document.getElementById(id);
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) closeModal(id);
+      });
+    });
+
+    // Boot Application
+    window.addEventListener("DOMContentLoaded", () => {
+      loadStats();
+      initNewGame(false);
+    });
+  </script>
+</body>
+</html>
